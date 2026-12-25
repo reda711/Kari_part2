@@ -7,7 +7,7 @@
                 $host = 'localhost'; 
                 $dbname = 'kari';
                 $user = 'root';
-                $pswrd = '';
+                $pswrd = 'mysql123';
                 $dsn = 'mysql:host=' . $host . ';dbname=' . $dbname . ';charset=utf8mb4' ;
                 try{
                     $pdo = new PDO($dsn, $user, $pswrd, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,]);

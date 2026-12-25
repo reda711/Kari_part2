@@ -1,3 +1,31 @@
+<?php 
+  require_once __DIR__ . "/../config/db.php";
+  $pdo = db();
+  $stmt = $pdo->prepare('select r.id, c.nom, v.modele, r.date_debut, r.date_fin, r.statut  from reservation r
+  join client c on r.client_id = c.id 
+  join vehicule v on r.vehicule_id = v.id
+  order by id'
+  );
+  $stmt->execute();
+  $stmtKpi = $pdo->prepare('select count(*) as c,
+  count(case when statut = "terminee" then 1 end) as t,
+  count(case when statut = "en_cours" then 1 end) as e
+  from reservation;');
+  $stmtKpi->execute();
+  $stmtClient = $pdo->prepare('select id,nom,prenom,telephone,ville from client;');
+  $stmtClient->execute();
+  $stmtVehicules = $pdo->prepare('select * from vehicule;');
+  $stmtVehicules->execute();
+  $stmtPaiemenet = $pdo->prepare('select p.id, c.nom, c.prenom, p.date_paiement, p.montant, p.mode from paiement p
+  join reservation r on p.reservation_id = r.id
+  join client c on r.client_id = c.id; 
+  ;');
+  $stmtPaiemenet->execute();
+  $stmtEntretien = $pdo->prepare('select v.marque, v.modele, e.type, e.date_prevue,e.date_realisee, e.cout from entretien e
+  join vehicule v on v.id = e.vehicule_id;
+  ');
+  $stmtEntretien->execute();
+?>
 <!doctype html>
 <html lang="fr">
 <head>
@@ -203,10 +231,11 @@
       font-weight: 700;
     }
 
-    .active { background: #dcf1e7; color: #135946; }
-    .done { background: #e6edf6; color: #284b70; }
-    .cancelled { background: #fae7df; color: #8b3826; }
-    .planned { background: #fff0d0; color: #734605; }
+    .en_cours { background: #dcf1e7; color: #135946; }
+    .terminee { background: #e6edf6; color: #284b70; }
+    .annulee { background: #fae7df; color: #8b3826; }
+    .confirmee { background: #fff0d0; color: #734605; }
+    .en_attente { background: #d5e2e7; color: #7a6868; }
 
     .form-card {
       padding: 1.1rem 1.2rem;
@@ -297,9 +326,11 @@
         </header>
 
         <div class="stats">
-          <div class="stat"><span>Réservations</span><strong>3</strong></div>
-          <div class="stat"><span>En cours</span><strong>1</strong></div>
-          <div class="stat"><span>Terminées</span><strong>1</strong></div>
+          <?php while($row = $stmtKpi->fetch(PDO::FETCH_BOTH)):?>
+          <div class="stat"><span>Réservations</span><strong><?= $row['c']  ?></strong></div>
+          <div class="stat"><span>En cours</span><strong><?= $row['e']  ?></strong></div>
+          <div class="stat"><span>Terminées</span><strong><?= $row['t']  ?></strong></div>
+          <?php endwhile ?>
         </div>
 
         <section class="card" aria-labelledby="titre-liste-reservations">
@@ -318,29 +349,15 @@
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">R003</th>
-                  <td>Amine Mansouri</td>
-                  <td>Renault Clio</td>
-                  <td>21 déc. 2026</td>
-                  <td>24 déc. 2026</td>
-                  <td><span class="tag active">En cours</span></td>
+                  <?php while ($row = $stmt->fetch(PDO::FETCH_ASSOC)): ?>
+                    <th class='row'><?= e($row['id']) ?></th>
+                    <td><?= e($row['nom']) ?></td>
+                    <td><?= e($row['modele']) ?></td>
+                    <td><?= e($row['date_debut']) ?></td>
+                    <td><?= e($row['date_fin']) ?></td>
+                    <td><span class="tag <?= e($row['statut'])?>"><?= e($row['statut'])?></span></td>
                 </tr>
-                <tr>
-                  <th scope="row">R002</th>
-                  <td>Nadia Amrani</td>
-                  <td>Dacia Logan</td>
-                  <td>16 déc. 2026</td>
-                  <td>18 déc. 2026</td>
-                  <td><span class="tag done">Terminée</span></td>
-                </tr>
-                <tr>
-                  <th scope="row">R001</th>
-                  <td>Nadia Amrani</td>
-                  <td>Renault Clio</td>
-                  <td>12 déc. 2026</td>
-                  <td>14 déc. 2026</td>
-                  <td><span class="tag cancelled">Annulée</span></td>
-                </tr>
+                <?php endwhile; ?>
               </tbody>
             </table>
           </div>
@@ -354,16 +371,20 @@
                 Client
                 <select name="client_id" required>
                   <option value="">Choisir un client</option>
-                  <option value="1">Amine Mansouri</option>
-                  <option value="2">Nadia Amrani</option>
-                </select>
+                  <?php while($row = $stmtClient->fetch(PDO::FETCH_BOTH)):?>
+                    <option value="<?= e($row['id']) ?>>
+                      <?= e($row['nom']) ?>
+                    </option>
+                    <?php endwhile; ?>
+                  </select>
               </label>
               <label>
                 Véhicule
                 <select name="vehicule_id" required>
                   <option value="">Choisir un véhicule</option>
-                  <option value="1">Renault Clio</option>
-                  <option value="2">Dacia Logan</option>
+                  <?php while($row = $stmtVehicules->fetch(PDO::FETCH_BOTH)):?>
+                  <option value=""><?= e($row['marque']) ?> <?=e($row['modele'])?></option>
+                  <?php endwhile; ?>
                 </select>
               </label>
               <label>Date de début <input type="date" name="date_debut" required></label>
@@ -381,6 +402,8 @@
                 <select name="statut" required>
                   <option value="en_cours">En cours</option>
                   <option value="terminee">Terminée</option>
+                  <option value="confirmee">Confirmée</option>
+                  <option value="en_attente">En attente</option>
                   <option value="annulee">Annulée</option>
                 </select>
               </label>
@@ -413,19 +436,14 @@
                 </tr>
               </thead>
               <tbody>
-                <!-- Remplacer ces lignes par la boucle PHP. -->
                 <tr>
-                  <th scope="row">Mansouri</th>
-                  <td>Amine</td>
-                  <td>06 00 00 00 01</td>
-                  <td>Nador</td>
+                  <?php $stmtClient->execute(); while($row = $stmtClient->fetch(PDO::FETCH_BOTH)): ?>
+                    <th scope="row"><?= $row['nom']?></th>
+                    <td><?= $row['prenom']?></td>
+                  <td><?= $row['telephone']?></td>
+                  <td><?= $row['ville'] ?? ''; ?></td>
                 </tr>
-                <tr>
-                  <th scope="row">Amrani</th>
-                  <td>Nadia</td>
-                  <td>06 00 00 00 02</td>
-                  <td>Meknès</td>
-                </tr>
+                <?php endwhile; ?>
               </tbody>
             </table>
           </div>
@@ -477,20 +495,15 @@
                 </tr>
               </thead>
               <tbody>
+                <?php $stmtVehicules->execute(); while($row = $stmtVehicules->fetch(PDO::FETCH_BOTH)): ?>
                 <tr>
-                  <th scope="row">10001-A-1</th>
-                  <td>Renault Clio</td>
-                  <td>Diesel</td>
-                  <td>62 400 km</td>
-                  <td class="amount">300 MAD</td>
+                  <th scope="row"><?= $row['immatriculation']?></th>
+                  <td><?= $row['marque']?> <?= $row['modele']?></td>
+                  <td><?= $row['carburant']?></td>
+                  <td><?= $row['kilometrage']?> Km</td>
+                  <td class="amount"><?= $row['prix_jour']?>  Centimes</td>
                 </tr>
-                <tr>
-                  <th scope="row">10002-A-1</th>
-                  <td>Dacia Logan</td>
-                  <td>Essence</td>
-                  <td>74 150 km</td>
-                  <td class="amount">250 MAD</td>
-                </tr>
+                <?php endwhile; ?>
               </tbody>
             </table>
           </div>
@@ -556,13 +569,15 @@
                 </tr>
               </thead>
               <tbody>
+                <?php while($row = $stmtPaiemenet->fetch(PDO::FETCH_BOTH)):?>
                 <tr>
-                  <th scope="row">R003</th>
-                  <td>Amine Mansouri</td>
-                  <td>21 déc. 2026</td>
-                  <td>Espèces</td>
-                  <td class="amount">300 MAD</td>
+                  <th scope="row"><?= e($row['id']) ?></th>
+                  <td><?= e($row['nom']) ?> <?= e($row['prenom']) ?></td>
+                  <td><?= e($row['date_paiement']) ?></td>
+                  <td><?= e($row['mode']) ?></td>
+                  <td class="amount"><?= e($row['montant']) ?></td>
                 </tr>
+                <?php endwhile;?>
               </tbody>
             </table>
           </div>
@@ -623,20 +638,15 @@
                 </tr>
               </thead>
               <tbody>
+                <?php while($row = $stmtEntretien->fetch(PDO::FETCH_ASSOC)): ?>
                 <tr>
-                  <th scope="row">Dacia Logan</th>
-                  <td>Contrôle des freins</td>
-                  <td>28 déc. 2026</td>
-                  <td><span class="tag planned">Prévu</span></td>
-                  <td class="amount">—</td>
+                  <th scope="row"><?= $row['marque'] ?> <?= $row['modele'] ?></th>
+                  <td><?= $row['type'] ?></td>
+                  <td><span class="tag planned"><?= $row['date_prevue']  ?? "--" ?> </span></td>
+                  <td><span class="tag planned"><?= $row['date_realisee'] ?? "--" ?> </span></td>
+                  <td class="amount"><?= $row['cout'] ?></td>
                 </tr>
-                <tr>
-                  <th scope="row">Renault Clio</th>
-                  <td>Vidange</td>
-                  <td>10 déc. 2026</td>
-                  <td><span class="tag done">Réalisé</span></td>
-                  <td class="amount">450 MAD</td>
-                </tr>
+                <?php endwhile; ?>
               </tbody>
             </table>
           </div>
